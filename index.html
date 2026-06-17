@@ -487,7 +487,7 @@ function enviarForms(){
   var controller = new AbortController();
   var timeoutId = setTimeout(function(){ controller.abort(); }, 8000);
 
-  fetch('https://script.google.com/macros/s/AKfycbwlFx9XvOkPTB_e7OUalfbVWwEOc1R7P3Qd2SLnTmm_TSwJXB89uKkHoilpqiZwA3V9/exec', {
+  fetch('__APPS_SCRIPT_URL__', {
     method:'POST',
     body: JSON.stringify(data),
     signal: controller.signal
