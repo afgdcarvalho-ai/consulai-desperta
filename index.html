@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src https://fonts.gstatic.com; connect-src https://script.google.com; script-src 'self' 'unsafe-inline'; frame-ancestors 'none';">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="X-Content-Type-Options" content="nosniff">
 <title>CONSULAI Desperta</title>
 <link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;600;700;800&family=Mulish:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -323,7 +326,7 @@ function mostrarPerguntas(){
   var corpo = '';
   if(q.openText){
     var val = (typeof respostas[atual]==='string') ? respostas[atual] : '';
-    corpo = '<textarea id="txt-aberto" placeholder="Escreve aqui a tua resposta (opcional)..." style="width:100%;min-height:110px;padding:12px 14px;border:2px solid #ede8e0;border-radius:10px;font-family:Mulish,sans-serif;font-size:.9rem;color:#2A2E38;background:#f5f2ee;resize:vertical;outline:none" oninput="respostas[atual]=this.value||null">'+val+'</textarea>';
+    corpo = '<textarea id="txt-aberto" placeholder="Escreve aqui a tua resposta (opcional)..." maxlength="2000" style="width:100%;min-height:110px;padding:12px 14px;border:2px solid #ede8e0;border-radius:10px;font-family:Mulish,sans-serif;font-size:.9rem;color:#2A2E38;background:#f5f2ee;resize:vertical;outline:none" oninput="respostas[atual]=this.value.slice(0,2000)||null"></textarea>';
   } else {
     var sel = respostas[atual];
     var opts = '';
@@ -337,6 +340,11 @@ function mostrarPerguntas(){
   }
 
   card.innerHTML = '<div class="q-topic">'+q.topic+'</div><div class="q-text">'+q.text+'</div><div class="q-sub">'+q.sub+'</div>'+corpo;
+
+  if(q.openText){
+    var ta = document.getElementById('txt-aberto');
+    if(ta) ta.value = val;
+  }
 
   var counter = document.getElementById('q-counter');
   if(counter) counter.textContent = (atual+1)+' / '+questions.length;
@@ -448,30 +456,46 @@ function mostrarResultado(){
   mostrarEcra('screen-result');
 }
 
+var _lastSubmit = 0;
+var _submitted = false;
+
 function enviarForms(){
-  try{
-    var data = {};
-    for(var i=0;i<questions.length;i++){
-      var q=questions[i]; var sel=respostas[i];
-      var key = 'q'+(i+1);
-      if(sel===null){ data[key]=''; continue; }
-      if(q.openText){
-        data[key] = (typeof sel==='string') ? sel.trim() : '';
-      } else if(q.multi){
-        if(Array.isArray(sel)){
-          var vals=[];
-          for(var j=0;j<sel.length;j++) vals.push(q.options[sel[j]].text);
-          data[key] = vals.join(', ');
-        } else { data[key]=''; }
-      } else {
-        data[key] = q.options[sel].text;
-      }
+  var now = Date.now();
+  if(_submitted || (now - _lastSubmit) < 10000) return;
+  _submitted = true;
+  _lastSubmit = now;
+
+  var data = {};
+  for(var i=0;i<questions.length;i++){
+    var q=questions[i]; var sel=respostas[i];
+    var key = 'q'+(i+1);
+    if(sel===null){ data[key]=''; continue; }
+    if(q.openText){
+      var txt = (typeof sel==='string') ? sel.trim() : '';
+      data[key] = txt.slice(0,2000);
+    } else if(q.multi){
+      if(Array.isArray(sel)){
+        var vals=[];
+        for(var j=0;j<sel.length;j++) vals.push(q.options[sel[j]].text);
+        data[key] = vals.join(', ');
+      } else { data[key]=''; }
+    } else {
+      data[key] = q.options[sel].text;
     }
-    fetch('https://script.google.com/macros/s/AKfycbwlFx9XvOkPTB_e7OUalfbVWwEOc1R7P3Qd2SLnTmm_TSwJXB89uKkHoilpqiZwA3V9/exec', {
-      method:'POST',
-      body: JSON.stringify(data)
-    });
-  } catch(e){ console.warn('Erro envio:',e); }
+  }
+
+  var controller = new AbortController();
+  var timeoutId = setTimeout(function(){ controller.abort(); }, 8000);
+
+  fetch('https://script.google.com/macros/s/AKfycbwlFx9XvOkPTB_e7OUalfbVWwEOc1R7P3Qd2SLnTmm_TSwJXB89uKkHoilpqiZwA3V9/exec', {
+    method:'POST',
+    body: JSON.stringify(data),
+    signal: controller.signal
+  }).catch(function(){
+    _submitted = false;
+  }).finally(function(){
+    clearTimeout(timeoutId);
+  });
 }
 </script>
 </body>
